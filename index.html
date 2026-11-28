@@ -42,6 +42,9 @@
     .chip-btn:active { transform: scale(0.96); }
     .btn-reset { background: #ffffff; color: #1e293b; border: 1px solid #cbd5e1; }
     .btn-rank { background: linear-gradient(135deg, #f59e0b, #ea580c); color: #fff; }
+    .btn-admin { background: #0f172a; color: #facc15; border: 1px solid #334155; display: none; }
+    .btn-admin.visible { display: inline-block; }
+
     .leaderboard-panel {
       width: min(272px, calc(100vw - 16px)); max-height: 54vh; overflow-y: auto;
       background: rgba(255,255,255,0.98); backdrop-filter: blur(12px);
@@ -119,8 +122,9 @@
     .modal-backdrop.open { display: flex; }
     .modal-card {
       width: 100%; max-width: 360px; background: #fff; border-radius: 18px; padding: 18px;
-      box-shadow: 0 16px 36px rgba(0,0,0,0.28);
+      box-shadow: 0 16px 36px rgba(0,0,0,0.28); max-height: 85vh; overflow-y: auto;
     }
+    .modal-card.admin-card { max-width: 440px; }
     .modal-title { font-size: 17px; font-weight: 900; color: #0f172a; margin-bottom: 6px; }
     .modal-desc { font-size: 12px; color: #475569; margin-bottom: 12px; line-height: 1.45; }
     .result-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
@@ -137,6 +141,24 @@
       width: 100%; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 10px;
       font-size: 14px; margin-bottom: 12px; outline: none;
     }
+    .admin-section-title {
+      font-size: 12px; font-weight: 900; color: #1e293b; margin: 12px 0 6px;
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .admin-list {
+      display: flex; flex-direction: column; gap: 6px; max-height: 210px; overflow-y: auto;
+      background: #f8fafc; padding: 8px; border-radius: 10px; border: 1px solid #e2e8f0;
+      margin-bottom: 10px;
+    }
+    .admin-row {
+      background: #ffffff; border-radius: 8px; padding: 7px 9px; font-size: 11px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+    }
+    .admin-row-top {
+      display: flex; justify-content: space-between; font-weight: 800; color: #0f172a; margin-bottom: 2px;
+    }
+    .admin-row-sub { color: #64748b; font-size: 10px; }
+
     .toast {
       position: fixed; bottom: 132px; left: 50%; transform: translateX(-50%); z-index: 60;
       background: rgba(15,23,42,0.92); color: #fff; padding: 8px 14px; border-radius: 10px;
@@ -170,6 +192,7 @@
 
     <div class="top-actions">
       <div class="btn-row">
+        <button class="chip-btn btn-admin" id="btnAdminOpen">📊 통계</button>
         <button class="chip-btn btn-reset" id="btnResetTop">🔄 다시</button>
         <button class="chip-btn btn-rank" id="btnToggleLb">🏆 방 · 순위 ▼</button>
       </div>
@@ -229,9 +252,40 @@
     </div>
   </div>
 
+  <!-- 관리자 전용 접속·플레이 통계 모달 -->
+  <div class="modal-backdrop" id="adminModal">
+    <div class="modal-card admin-card">
+      <div class="modal-title">📊 접속 및 플레이 통계</div>
+      <div class="modal-desc" id="adminStatusText">Firebase 전체 유저 및 플레이 로그 집계입니다.</div>
+      <div class="result-grid">
+        <div class="result-cell"><div class="k">누적 접속자 수</div><div class="v" id="admTotalUsers">0명</div></div>
+        <div class="result-cell"><div class="k">총 플레이 판수</div><div class="v" id="admTotalPlays">0판</div></div>
+        <div class="result-cell"><div class="k">오늘 접속자 수</div><div class="v" id="admTodayUsers">0명</div></div>
+        <div class="result-cell"><div class="k">전체 최고 비거리</div><div class="v" id="admTopDist">0.0m</div></div>
+      </div>
+
+      <div class="admin-section-title">
+        <span>플레이어별 누적 기록</span>
+        <button class="lb-mini-btn gray" id="btnAdminRefresh" style="flex:0;padding:4px 8px;">새로고침</button>
+      </div>
+      <div class="admin-list" id="admUserList"></div>
+
+      <div class="admin-section-title">
+        <span>최근 플레이 로그 (최신순)</span>
+      </div>
+      <div class="admin-list" id="admRunList"></div>
+
+      <div class="modal-actions">
+        <button class="modal-btn primary" id="btnAdminClose">닫기</button>
+      </div>
+    </div>
+  </div>
+
   <div class="toast" id="toast"></div>
 
   <script>
+    const ADMIN_KEY = "7999";
+
     const firebaseConfig = {
       apiKey: "AIzaSyC9A_4k74JEroQ0A823eAnxCHbwXgkKrE4",
       authDomain: "fogo-79999.firebaseapp.com",
@@ -257,9 +311,8 @@
     const GRAVITY = 980;
     const MAX_VALID_DIST = 1200;
 
-    // 진자 물리 상수: g/L = 11.5 일 때 한 바퀴(360°)를 넘어가는 이론 임계 각속도는 sqrt(4 * g/L) ≈ 6.78 rad/s
     const G_OVER_L = 11.5;
-    const LOOP_THRESHOLD_OMEGA = Math.sqrt(4 * G_OVER_L); // ~6.78 rad/s
+    const LOOP_THRESHOLD_OMEGA = Math.sqrt(4 * G_OVER_L);
     const MAX_OMEGA = 11.8;
 
     let viewW = window.innerWidth;
@@ -287,8 +340,8 @@
     const GROUND_Y = 540;
     const MAX_PUMPS = 10;
 
-    let phase = 'idle'; // 'idle' -> 'swinging' -> 'ready_launch' -> 'flying' -> 'finished'
-    let theta = 0;      // 처음에는 완전히 수직 정지 상태
+    let phase = 'idle';
+    let theta = 0;
     let omega = 0;
     let isLooping = false;
     let pumpsLeft = MAX_PUMPS;
@@ -326,7 +379,6 @@
       floatTexts.push({ x, y, text, color, alpha: 1.0, vy: -52 });
     }
 
-    // 회전 속도가 빨라져도 게이지 판정 폭은 여유 있게 유지
     function getZoneHalfAngles() {
       const shrink = Math.min(0.10, combo * 0.015);
       const perfectHalf = Math.max(0.18, 0.30 - shrink);
@@ -413,7 +465,7 @@
 
     function resetGame() {
       phase = 'idle';
-      theta = 0; // 완전 수직 정지
+      theta = 0;
       omega = 0;
       isLooping = false;
       pumpsLeft = MAX_PUMPS;
@@ -442,13 +494,12 @@
     function handlePrimaryTap() {
       const now = performance.now();
 
-      // 1) 정지 상태에서 첫 스타트: 앞으로 조금 반동을 주며 시작 (약 35° 정도 올라가는 초기 속도)
       if (phase === 'idle') {
         if (pumpTimestamps.length > 0 && now - pumpTimestamps[pumpTimestamps.length - 1] < 180) return;
         pumpTimestamps.push(now);
         pumpsLeft -= 1;
         phase = 'swinging';
-        omega = 2.05; // 수직 바닥에서 앞으로 부드럽게 밀어 출발
+        omega = 2.05;
         const bob = getBobWorldPos();
         addFloatText(bob.x, bob.y - 26, '출발! 앞으로 슝~', '#38bdf8');
         updateControlsUI();
@@ -472,7 +523,6 @@
       if (isMovingForward && Math.abs(normTheta) <= perfectHalf) {
         combo += 1;
         if (combo > maxCombo) maxCombo = combo;
-        // 순수 속도(각속도) 누적 가속: 4번 성공 시 자연스럽게 360° 임계 속도(6.78) 돌파
         const boost = 1.38 + Math.min(0.45, combo * 0.06);
         omega = Math.min(MAX_OMEGA, omega + boost);
         const nowLooping = omega >= LOOP_THRESHOLD_OMEGA;
@@ -491,7 +541,6 @@
           : `GOOD! 속도 UP (${combo}콤보)`;
         addFloatText(bob.x, bob.y - 26, msg, '#4ade80');
       } else {
-        // 실패 시 진폭을 강제로 리셋하지 않고 현재 속도만 자연스럽게 감속
         combo = 0;
         omega *= 0.74;
         if (Math.abs(omega) < 1.1) {
@@ -578,6 +627,7 @@
           localStorage.setItem('swing_jump_best', String(bestDistMeters));
         }
         submitScoreToRoom(finalDist);
+        recordAnalyticsPlay(finalDist);
       } else {
         showToast(check.reason);
       }
@@ -611,17 +661,14 @@
         const h = clampedDt / subSteps;
 
         for (let s = 0; s < subSteps; s++) {
-          // 순수 물리 진자 운동 방정식: 각속도(omega)의 크기에 따라 자연스럽게 왕복 또는 360° 회전
           const alpha = -G_OVER_L * Math.sin(theta);
           omega += alpha * h;
 
-          // 공기 저항 감쇠를 극소화해 쌓인 속도가 자연스럽게 유지되도록 함
           const damp = phase === 'ready_launch' ? 0.9995 : 0.9998;
           omega *= damp;
 
           theta += omega * h;
 
-          // 현재 역학적 에너지 E = 0.5*omega^2 + G_OVER_L*(1 - cos(theta)) 기준으로 360° 루프 여부 판별
           const totalEnergy = 0.5 * omega * omega + G_OVER_L * (1 - Math.cos(theta));
           isLooping = totalEnergy >= 2 * G_OVER_L;
 
@@ -1014,14 +1061,162 @@
 
     const urlParams = new URLSearchParams(location.search);
     let roomCode = (urlParams.get('room') || '').toUpperCase().trim();
+    const isAdminMode = (urlParams.get('admin') || '').trim() === ADMIN_KEY;
     let playerId = localStorage.getItem('swing_jump_pid') || ('p_' + Math.random().toString(36).slice(2, 9));
     localStorage.setItem('swing_jump_pid', playerId);
     let nickname = localStorage.getItem('swing_jump_nick') || '';
     let localScores = {};
     let unsubRoom = null;
 
+    if (isAdminMode) {
+      document.getElementById('btnAdminOpen').classList.add('visible');
+    }
+
+    function getDeviceLabel() {
+      const ua = navigator.userAgent || '';
+      if (/iPhone|iPad|iPod/i.test(ua)) return 'iOS';
+      if (/Android/i.test(ua)) return 'Android';
+      return 'PC';
+    }
+
+    function formatTimeKorea(ts) {
+      if (!ts) return '-';
+      const d = new Date(ts);
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const dd = String(d.getDate()).padStart(2, '0');
+      const hh = String(d.getHours()).padStart(2, '0');
+      const mi = String(d.getMinutes()).padStart(2, '0');
+      return `${mm}/${dd} ${hh}:${mi}`;
+    }
+
+    function getTodayKey() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    // 접속 시 사용자 프로필/방문수 기록
+    function recordAnalyticsVisit() {
+      if (!firebaseReady || !db) return;
+      const userRef = db.collection('swing_analytics').doc('users').collection('items').doc(playerId);
+      const now = Date.now();
+      const todayKey = getTodayKey();
+      userRef.set({
+        nick: nickname || '방문자',
+        device: getDeviceLabel(),
+        lastRoom: roomCode || '솔로',
+        lastSeen: now,
+        lastDate: todayKey,
+        visits: firebase.firestore.FieldValue.increment(1)
+      }, { merge: true }).catch(() => {});
+    }
+
+    // 매 판 종료 시 플레이 판수, 최고 기록, 최근 로그 기록
+    function recordAnalyticsPlay(dist) {
+      if (!firebaseReady || !db) return;
+      const now = Date.now();
+      const todayKey = getTodayKey();
+      const displayNick = nickname || '방문자';
+      const userRef = db.collection('swing_analytics').doc('users').collection('items').doc(playerId);
+
+      userRef.get().then((snap) => {
+        const prevBest = (snap.exists && Number(snap.data().best)) || 0;
+        const nextBest = Math.max(prevBest, dist);
+        return userRef.set({
+          nick: displayNick,
+          device: getDeviceLabel(),
+          lastRoom: roomCode || '솔로',
+          best: nextBest,
+          lastDist: dist,
+          lastSeen: now,
+          lastDate: todayKey,
+          plays: firebase.firestore.FieldValue.increment(1)
+        }, { merge: true });
+      }).catch(() => {});
+
+      db.collection('swing_analytics').doc('runs').collection('items').add({
+        playerId,
+        nick: displayNick,
+        dist,
+        combo: maxCombo,
+        angle: runStats.launchAngleDeg,
+        speed: Number(runStats.launchSpeedMps.toFixed(1)),
+        room: roomCode || '솔로',
+        device: getDeviceLabel(),
+        playedAt: now
+      }).catch(() => {});
+    }
+
+    async function loadAdminDashboard() {
+      if (!firebaseReady || !db) {
+        document.getElementById('adminStatusText').textContent = 'Firebase가 연결되지 않았습니다.';
+        return;
+      }
+      document.getElementById('adminStatusText').textContent = '통계 데이터를 불러오는 중...';
+      try {
+        const todayKey = getTodayKey();
+        const usersSnap = await db.collection('swing_analytics').doc('users').collection('items').get();
+        const users = [];
+        let totalPlays = 0;
+        let todayUsers = 0;
+        let topDist = 0;
+
+        usersSnap.forEach((doc) => {
+          const d = { id: doc.id, ...doc.data() };
+          users.push(d);
+          totalPlays += Number(d.plays || 0);
+          if (d.lastDate === todayKey) todayUsers += 1;
+          if (Number(d.best || 0) > topDist) topDist = Number(d.best || 0);
+        });
+
+        users.sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0));
+
+        document.getElementById('admTotalUsers').textContent = `${users.length}명`;
+        document.getElementById('admTotalPlays').textContent = `${totalPlays}판`;
+        document.getElementById('admTodayUsers').textContent = `${todayUsers}명`;
+        document.getElementById('admTopDist').textContent = `${topDist.toFixed(1)}m`;
+
+        const userListEl = document.getElementById('admUserList');
+        userListEl.innerHTML = users.length ? '' : '<div class="admin-row">기록된 접속자가 없습니다.</div>';
+        users.forEach((u) => {
+          const row = document.createElement('div');
+          row.className = 'admin-row';
+          row.innerHTML = `
+            <div class="admin-row-top">
+              <span>${u.nick || '방문자'} (${u.device || '-'})</span>
+              <span>최고 ${Number(u.best || 0).toFixed(1)}m · ${u.plays || 0}판</span>
+            </div>
+            <div class="admin-row-sub">접속 ${u.visits || 1}회 · 방: ${u.lastRoom || '솔로'} · 최근: ${formatTimeKorea(u.lastSeen)}</div>
+          `;
+          userListEl.appendChild(row);
+        });
+
+        const runsSnap = await db.collection('swing_analytics').doc('runs').collection('items')
+          .orderBy('playedAt', 'desc').limit(30).get();
+        const runListEl = document.getElementById('admRunList');
+        runListEl.innerHTML = runsSnap.empty ? '<div class="admin-row">플레이 로그가 없습니다.</div>' : '';
+        runsSnap.forEach((doc) => {
+          const r = doc.data();
+          const row = document.createElement('div');
+          row.className = 'admin-row';
+          row.innerHTML = `
+            <div class="admin-row-top">
+              <span>${r.nick || '방문자'} · ${Number(r.dist || 0).toFixed(1)}m</span>
+              <span>${formatTimeKorea(r.playedAt)}</span>
+            </div>
+            <div class="admin-row-sub">${r.combo || 0}콤보 · ${r.angle || 0}° · ${r.speed || 0}m/s · 방: ${r.room || '솔로'} (${r.device || '-'})</div>
+          `;
+          runListEl.appendChild(row);
+        });
+
+        document.getElementById('adminStatusText').textContent = `마지막 조회: ${formatTimeKorea(Date.now())}`;
+      } catch (err) {
+        document.getElementById('adminStatusText').textContent = '통계 조회 실패: Firebase 규칙(swing_analytics)을 확인하세요.';
+      }
+    }
+
     function getShareUrl() {
       const url = new URL(location.href);
+      url.searchParams.delete('admin');
       if (roomCode) url.searchParams.set('room', roomCode);
       return url.toString();
     }
@@ -1101,6 +1296,15 @@
       document.getElementById('nickModal').classList.add('open');
     }
 
+    document.getElementById('btnAdminOpen').addEventListener('click', () => {
+      document.getElementById('adminModal').classList.add('open');
+      loadAdminDashboard();
+    });
+    document.getElementById('btnAdminRefresh').addEventListener('click', loadAdminDashboard);
+    document.getElementById('btnAdminClose').addEventListener('click', () => {
+      document.getElementById('adminModal').classList.remove('open');
+    });
+
     document.getElementById('btnResetTop').addEventListener('click', resetGame);
     document.getElementById('btnAgainModal').addEventListener('click', resetGame);
     document.getElementById('btnToggleLb').addEventListener('click', () => {
@@ -1131,6 +1335,7 @@
       document.getElementById('nickModal').classList.remove('open');
       document.getElementById('lbPanel').classList.add('open');
       subscribeRoom();
+      recordAnalyticsVisit();
       showToast(`${nickname}님으로 방 ${roomCode}에 입장했습니다.`);
     });
     document.getElementById('btnShare').addEventListener('click', () => {
@@ -1144,6 +1349,7 @@
     });
 
     resetGame();
+    recordAnalyticsVisit();
     if (roomCode) {
       openNickModal(roomCode);
     }
