@@ -97,7 +97,7 @@
     .main-action-btn {
       flex: 2; border: none; border-radius: 16px; padding: 15px 14px; font-size: 16px; font-weight: 900;
       cursor: pointer; color: #fff; background: linear-gradient(135deg, #2563eb, #1d4ed8);
-      box-shadow: 0 8px 20px rgba(37,99,235,0.35); transition: transform 0.08s;
+      box-shadow: 0 8px 20px rgba(37,99,235,0.35); transition: transform 0.08s; touch-action: manipulation;
     }
     .main-action-btn:active { transform: scale(0.96); }
     .main-action-btn.launch-mode {
@@ -107,7 +107,7 @@
     .sub-action-btn {
       flex: 1; border: none; border-radius: 16px; padding: 15px 10px; font-size: 13px; font-weight: 800;
       cursor: pointer; color: #0f172a; background: rgba(255,255,255,0.95);
-      box-shadow: 0 6px 16px rgba(0,0,0,0.16);
+      box-shadow: 0 6px 16px rgba(0,0,0,0.16); touch-action: manipulation;
     }
     .sub-action-btn:active { transform: scale(0.96); }
     .sub-action-btn:disabled, .main-action-btn:disabled { opacity: 0.45; cursor: default; }
@@ -192,7 +192,7 @@
     </div>
   </div>
 
-  <div class="bottom-controls">
+  <div class="bottom-controls" id="bottomControls">
     <div class="hint-pill" id="hintPill">정지 상태! 한 번 누르면 앞으로 출발합니다.</div>
     <div class="action-btn-row">
       <button class="sub-action-btn" id="btnSwitchLaunch">🎯 발사 준비</button>
@@ -283,15 +283,15 @@
     const GROUND_Y = 540;
     const MAX_PUMPS = 10;
 
-    // 콤보 단계별 반동 목표 각도(라디안): 0 -> 1 -> 2 -> 3 -> 4콤보(360도 루프 돌입)
-    const COMBO_SWING_TARGETS = [0.62, 1.05, 1.52, 2.15, Math.PI * 2];
-    const COMBO_TEMPO_SCALE = [1.0, 1.18, 1.38, 1.62, 1.92];
+    // 콤보 단계별 반동 목표 각도(라디안): 0콤보(낮음) -> 1콤보(허리) -> 2콤보(어깨) -> 3콤보(머리 위 수직 직전) -> 4콤보(360° 루프)
+    const COMBO_SWING_TARGETS = [0.58, 1.18, 1.82, 2.58, Math.PI * 2];
+    const COMBO_TEMPO_SCALE = [1.0, 1.16, 1.34, 1.54, 1.82];
 
     let phase = 'idle'; // 'idle' -> 'swinging' -> 'ready_launch' -> 'flying' -> 'finished'
-    let theta = -0.62;
+    let theta = -0.58;
     let omega = 0;
-    let maxSwingAngle = 0.62; // 현재 반동으로 올라갈 수 있는 최대 각도
-    let tempoScale = 1.0;    // 콤보에 따라 빨라지는 스윙 속도 배율
+    let maxSwingAngle = COMBO_SWING_TARGETS[0];
+    let tempoScale = COMBO_TEMPO_SCALE[0];
     let isLooping = false;
     let pumpsLeft = MAX_PUMPS;
     let combo = 0;
@@ -300,6 +300,7 @@
     let lastAngleUnwrapped = theta;
     let windMps = 0;
     let pumpTimestamps = [];
+    let readyLaunchTime = 0;
 
     let jumper = null;
     let trail = [];
@@ -328,9 +329,9 @@
     }
 
     function getZoneHalfAngles() {
-      const shrink = Math.min(0.16, combo * 0.025);
-      const perfectHalf = Math.max(0.10, 0.28 - shrink);
-      const goodHalf = Math.max(0.24, 0.54 - shrink * 1.25);
+      const shrink = Math.min(0.14, combo * 0.02);
+      const perfectHalf = Math.max(0.12, 0.30 - shrink);
+      const goodHalf = Math.max(0.28, 0.58 - shrink * 1.2);
       return { perfectHalf, goodHalf };
     }
 
@@ -369,14 +370,22 @@
         omega = Math.max(omega, 5.2 + (combo - 4) * 0.65);
       } else {
         isLooping = false;
-        // 반동이 커지는 만큼 앞으로 나아가는 각속도도 자연스럽게 증폭
-        const minForwardOmega = 2.1 + combo * 0.82;
+        // 목표 반동 각도(maxSwingAngle)에 실제로 도달할 수 있도록 에너지 기반 최저점 각속도 부여
+        const gOverL = 9.8 * tempoScale * tempoScale;
+        const targetOmegaAtBottom = Math.sqrt(Math.max(0.1, 2 * gOverL * (1 - Math.cos(maxSwingAngle))));
         if (omega > 0) {
-          omega = Math.max(omega + 0.55, minForwardOmega);
+          omega = Math.max(omega, targetOmegaAtBottom * 0.92);
         } else {
-          omega = minForwardOmega;
+          omega = targetOmegaAtBottom * 0.92;
         }
       }
+    }
+
+    function enterReadyLaunch() {
+      if (phase === 'ready_launch') return;
+      phase = 'ready_launch';
+      readyLaunchTime = performance.now();
+      updateControlsUI();
     }
 
     function updateControlsUI() {
@@ -406,7 +415,7 @@
         btnAction.textContent = '🚀 점프 발사! (JUMP)';
         btnSwitch.disabled = true;
         btnSwitch.textContent = '발사 대기중';
-        hint.textContent = '발사 화살표가 우측 상단(35°~45°)을 향할 때 누르세요!';
+        hint.textContent = '화살표가 우측 상단(35°~45°)을 향할 때 눌러 발사하세요!';
       } else {
         btnAction.disabled = true;
         btnSwitch.disabled = true;
@@ -428,7 +437,7 @@
 
     function resetGame() {
       phase = 'idle';
-      theta = -0.62;
+      theta = -0.58;
       omega = 0;
       maxSwingAngle = COMBO_SWING_TARGETS[0];
       tempoScale = COMBO_TEMPO_SCALE[0];
@@ -440,6 +449,7 @@
       lastAngleUnwrapped = theta;
       windMps = Number(((Math.random() * 2.7) - 1.2).toFixed(1));
       pumpTimestamps = [];
+      readyLaunchTime = 0;
       jumper = null;
       trail = [];
       floatTexts = [];
@@ -459,13 +469,13 @@
       const now = performance.now();
 
       if (phase === 'idle') {
-        if (pumpTimestamps.length > 0 && now - pumpTimestamps[pumpTimestamps.length - 1] < 80) return;
+        if (pumpTimestamps.length > 0 && now - pumpTimestamps[pumpTimestamps.length - 1] < 180) return;
         pumpTimestamps.push(now);
         pumpsLeft -= 1;
         phase = 'swinging';
-        omega = 1.85;
         maxSwingAngle = COMBO_SWING_TARGETS[0];
         tempoScale = COMBO_TEMPO_SCALE[0];
+        omega = 1.85;
         const bob = getBobWorldPos();
         addFloatText(bob.x, bob.y - 26, '출발! 앞으로 스윙', '#38bdf8');
         updateControlsUI();
@@ -474,7 +484,8 @@
       }
 
       if (phase !== 'swinging' || pumpsLeft <= 0) return;
-      if (pumpTimestamps.length > 0 && now - pumpTimestamps[pumpTimestamps.length - 1] < 80) {
+      // 연타 및 중복 터치 방지를 위해 최소 입력 간격(220ms) 적용
+      if (pumpTimestamps.length > 0 && now - pumpTimestamps[pumpTimestamps.length - 1] < 220) {
         return;
       }
       pumpTimestamps.push(now);
@@ -507,14 +518,18 @@
       }
 
       if (pumpsLeft <= 0) {
-        phase = 'ready_launch';
+        enterReadyLaunch();
+      } else {
+        updateControlsUI();
       }
-      updateControlsUI();
       updateHud();
     }
 
     function triggerJumpLaunch() {
-      if (phase !== 'ready_launch' && phase !== 'swinging') return;
+      if (phase !== 'ready_launch') return;
+      // 발사 준비 전환 직후 0.25초 동안은 오발사 방지
+      if (performance.now() - readyLaunchTime < 250) return;
+
       const bob = getBobWorldPos();
       const tang = getTangentVelocity();
 
@@ -623,17 +638,16 @@
             omega = Math.max(minLoopOmega * 0.72, omega + alpha * h);
             theta += omega * h;
           } else {
-            // 진자 반동 왕복: 현재 maxSwingAngle 한도 내에서 점점 높이·빠르게 스윙
             const alpha = -gOverL * Math.sin(theta);
             omega += alpha * h;
             theta += omega * h;
 
             if (theta > maxSwingAngle) {
               theta = maxSwingAngle;
-              omega = -Math.abs(omega) * 0.94;
+              omega = -Math.abs(omega) * 0.96;
             } else if (theta < -maxSwingAngle) {
               theta = -maxSwingAngle;
-              omega = Math.abs(omega) * 0.94;
+              omega = Math.abs(omega) * 0.96;
             }
           }
 
@@ -993,7 +1007,14 @@
     }
     requestAnimationFrame(loop);
 
-    document.getElementById('btnAction').addEventListener('click', () => {
+    // 버튼 영역 터치가 캔버스 pointerdown으로 전파되지 않도록 차단
+    document.getElementById('bottomControls').addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+    });
+
+    document.getElementById('btnAction').addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
       if (phase === 'idle' || phase === 'swinging') {
         handlePrimaryTap();
       } else if (phase === 'ready_launch') {
@@ -1001,14 +1022,16 @@
       }
     });
 
-    document.getElementById('btnSwitchLaunch').addEventListener('click', () => {
+    document.getElementById('btnSwitchLaunch').addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
       if (phase === 'swinging') {
-        phase = 'ready_launch';
-        updateControlsUI();
+        enterReadyLaunch();
       }
     });
 
-    canvas.addEventListener('pointerdown', () => {
+    canvas.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
       if (phase === 'idle' || phase === 'swinging') {
         handlePrimaryTap();
       } else if (phase === 'ready_launch') {
