@@ -193,10 +193,10 @@
   </div>
 
   <div class="bottom-controls" id="bottomControls">
-    <div class="hint-pill" id="hintPill">정지 상태! 한 번 누르면 앞으로 출발합니다.</div>
+    <div class="hint-pill" id="hintPill">정지 상태! 첫 스타트 버튼을 눌러 앞으로 출발하세요.</div>
     <div class="action-btn-row">
       <button class="sub-action-btn" id="btnSwitchLaunch">🎯 발사 준비</button>
-      <button class="main-action-btn" id="btnAction">▶ 밀고 시작하기 (10)</button>
+      <button class="main-action-btn" id="btnAction">▶ 첫 스타트! (10)</button>
     </div>
   </div>
 
@@ -256,7 +256,11 @@
     const PIXELS_PER_METER = 20;
     const GRAVITY = 980;
     const MAX_VALID_DIST = 1200;
-    const LOOP_COMBO_REQ = 4;
+
+    // 진자 물리 상수: g/L = 11.5 일 때 한 바퀴(360°)를 넘어가는 이론 임계 각속도는 sqrt(4 * g/L) ≈ 6.78 rad/s
+    const G_OVER_L = 11.5;
+    const LOOP_THRESHOLD_OMEGA = Math.sqrt(4 * G_OVER_L); // ~6.78 rad/s
+    const MAX_OMEGA = 11.8;
 
     let viewW = window.innerWidth;
     let viewH = window.innerHeight;
@@ -283,21 +287,15 @@
     const GROUND_Y = 540;
     const MAX_PUMPS = 10;
 
-    // 콤보 단계별 반동 목표 각도(라디안): 0콤보(낮음) -> 1콤보(허리) -> 2콤보(어깨) -> 3콤보(머리 위 수직 직전) -> 4콤보(360° 루프)
-    const COMBO_SWING_TARGETS = [0.58, 1.18, 1.82, 2.58, Math.PI * 2];
-    const COMBO_TEMPO_SCALE = [1.0, 1.16, 1.34, 1.54, 1.82];
-
     let phase = 'idle'; // 'idle' -> 'swinging' -> 'ready_launch' -> 'flying' -> 'finished'
-    let theta = -0.58;
+    let theta = 0;      // 처음에는 완전히 수직 정지 상태
     let omega = 0;
-    let maxSwingAngle = COMBO_SWING_TARGETS[0];
-    let tempoScale = COMBO_TEMPO_SCALE[0];
     let isLooping = false;
     let pumpsLeft = MAX_PUMPS;
     let combo = 0;
     let maxCombo = 0;
     let loopCount = 0;
-    let lastAngleUnwrapped = theta;
+    let lastAngleUnwrapped = 0;
     let windMps = 0;
     let pumpTimestamps = [];
     let readyLaunchTime = 0;
@@ -328,10 +326,11 @@
       floatTexts.push({ x, y, text, color, alpha: 1.0, vy: -52 });
     }
 
+    // 회전 속도가 빨라져도 게이지 판정 폭은 여유 있게 유지
     function getZoneHalfAngles() {
-      const shrink = Math.min(0.14, combo * 0.02);
-      const perfectHalf = Math.max(0.12, 0.30 - shrink);
-      const goodHalf = Math.max(0.28, 0.58 - shrink * 1.2);
+      const shrink = Math.min(0.10, combo * 0.015);
+      const perfectHalf = Math.max(0.18, 0.30 - shrink);
+      const goodHalf = Math.max(0.38, 0.60 - shrink * 1.2);
       return { perfectHalf, goodHalf };
     }
 
@@ -358,29 +357,6 @@
       };
     }
 
-    function applyComboLevel(newCombo) {
-      combo = newCombo;
-      if (combo > maxCombo) maxCombo = combo;
-      const lvlIdx = Math.min(combo, COMBO_SWING_TARGETS.length - 1);
-      maxSwingAngle = COMBO_SWING_TARGETS[lvlIdx];
-      tempoScale = COMBO_TEMPO_SCALE[lvlIdx] + Math.max(0, combo - 4) * 0.08;
-
-      if (combo >= LOOP_COMBO_REQ) {
-        isLooping = true;
-        omega = Math.max(omega, 5.2 + (combo - 4) * 0.65);
-      } else {
-        isLooping = false;
-        // 목표 반동 각도(maxSwingAngle)에 실제로 도달할 수 있도록 에너지 기반 최저점 각속도 부여
-        const gOverL = 9.8 * tempoScale * tempoScale;
-        const targetOmegaAtBottom = Math.sqrt(Math.max(0.1, 2 * gOverL * (1 - Math.cos(maxSwingAngle))));
-        if (omega > 0) {
-          omega = Math.max(omega, targetOmegaAtBottom * 0.92);
-        } else {
-          omega = targetOmegaAtBottom * 0.92;
-        }
-      }
-    }
-
     function enterReadyLaunch() {
       if (phase === 'ready_launch') return;
       phase = 'ready_launch';
@@ -396,10 +372,10 @@
       if (phase === 'idle') {
         btnAction.classList.remove('launch-mode');
         btnAction.disabled = false;
-        btnAction.textContent = `▶ 밀고 시작하기 (${pumpsLeft})`;
+        btnAction.textContent = `▶ 첫 스타트! (${pumpsLeft})`;
         btnSwitch.disabled = true;
         btnSwitch.textContent = '출발 전';
-        hint.textContent = '정지해 있습니다! 한 번 누르면 앞으로 출발합니다.';
+        hint.textContent = '정지해 있습니다! 누르면 앞으로 살짝 반동을 주며 시작합니다.';
       } else if (phase === 'swinging') {
         btnAction.classList.remove('launch-mode');
         btnAction.disabled = false;
@@ -407,8 +383,8 @@
         btnSwitch.disabled = false;
         btnSwitch.textContent = '🎯 발사 준비';
         hint.textContent = isLooping
-          ? `🌀 4콤보 회전 돌입! 남은 펌핑 ${pumpsLeft}회`
-          : `반동 상승 중 (${combo}/${LOOP_COMBO_REQ}콤보) · 앞으로 갈 때 탭!`;
+          ? `🌀 360° 회전 돌파! 속도 유지하며 펌핑 (${pumpsLeft}회 남음)`
+          : `앞으로 스윙할 때 게이지에 맞춰 속도 누적! (${combo}콤보)`;
       } else if (phase === 'ready_launch') {
         btnAction.classList.add('launch-mode');
         btnAction.disabled = false;
@@ -437,16 +413,14 @@
 
     function resetGame() {
       phase = 'idle';
-      theta = -0.58;
+      theta = 0; // 완전 수직 정지
       omega = 0;
-      maxSwingAngle = COMBO_SWING_TARGETS[0];
-      tempoScale = COMBO_TEMPO_SCALE[0];
       isLooping = false;
       pumpsLeft = MAX_PUMPS;
       combo = 0;
       maxCombo = 0;
       loopCount = 0;
-      lastAngleUnwrapped = theta;
+      lastAngleUnwrapped = 0;
       windMps = Number(((Math.random() * 2.7) - 1.2).toFixed(1));
       pumpTimestamps = [];
       readyLaunchTime = 0;
@@ -468,23 +442,21 @@
     function handlePrimaryTap() {
       const now = performance.now();
 
+      // 1) 정지 상태에서 첫 스타트: 앞으로 조금 반동을 주며 시작 (약 35° 정도 올라가는 초기 속도)
       if (phase === 'idle') {
         if (pumpTimestamps.length > 0 && now - pumpTimestamps[pumpTimestamps.length - 1] < 180) return;
         pumpTimestamps.push(now);
         pumpsLeft -= 1;
         phase = 'swinging';
-        maxSwingAngle = COMBO_SWING_TARGETS[0];
-        tempoScale = COMBO_TEMPO_SCALE[0];
-        omega = 1.85;
+        omega = 2.05; // 수직 바닥에서 앞으로 부드럽게 밀어 출발
         const bob = getBobWorldPos();
-        addFloatText(bob.x, bob.y - 26, '출발! 앞으로 스윙', '#38bdf8');
+        addFloatText(bob.x, bob.y - 26, '출발! 앞으로 슝~', '#38bdf8');
         updateControlsUI();
         updateHud();
         return;
       }
 
       if (phase !== 'swinging' || pumpsLeft <= 0) return;
-      // 연타 및 중복 터치 방지를 위해 최소 입력 간격(220ms) 적용
       if (pumpTimestamps.length > 0 && now - pumpTimestamps[pumpTimestamps.length - 1] < 220) {
         return;
       }
@@ -495,25 +467,37 @@
       const isMovingForward = omega > 0;
       const { perfectHalf, goodHalf } = getZoneHalfAngles();
       const bob = getBobWorldPos();
+      const wasLooping = isLooping;
 
       if (isMovingForward && Math.abs(normTheta) <= perfectHalf) {
-        const nextCombo = combo + 1;
-        applyComboLevel(nextCombo);
-        const msg = nextCombo === LOOP_COMBO_REQ
-          ? '🌀 4콤보 돌파! 360° 회전!'
-          : `PERFECT! 반동 UP (${nextCombo}/${LOOP_COMBO_REQ})`;
+        combo += 1;
+        if (combo > maxCombo) maxCombo = combo;
+        // 순수 속도(각속도) 누적 가속: 4번 성공 시 자연스럽게 360° 임계 속도(6.78) 돌파
+        const boost = 1.38 + Math.min(0.45, combo * 0.06);
+        omega = Math.min(MAX_OMEGA, omega + boost);
+        const nowLooping = omega >= LOOP_THRESHOLD_OMEGA;
+        const msg = (!wasLooping && nowLooping)
+          ? '🌀 속도 돌파! 360° 회전!'
+          : `PERFECT! 속도 UP (${combo}콤보)`;
         addFloatText(bob.x, bob.y - 26, msg, '#facc15');
       } else if (isMovingForward && Math.abs(normTheta) <= goodHalf) {
-        const nextCombo = combo + 1;
-        applyComboLevel(nextCombo);
-        const msg = nextCombo === LOOP_COMBO_REQ
-          ? '🌀 4콤보 돌파! 360° 회전!'
-          : `GOOD! 반동 UP (${nextCombo}/${LOOP_COMBO_REQ})`;
+        combo += 1;
+        if (combo > maxCombo) maxCombo = combo;
+        const boost = 1.12 + Math.min(0.35, combo * 0.04);
+        omega = Math.min(MAX_OMEGA, omega + boost);
+        const nowLooping = omega >= LOOP_THRESHOLD_OMEGA;
+        const msg = (!wasLooping && nowLooping)
+          ? '🌀 속도 돌파! 360° 회전!'
+          : `GOOD! 속도 UP (${combo}콤보)`;
         addFloatText(bob.x, bob.y - 26, msg, '#4ade80');
       } else {
-        applyComboLevel(0);
-        omega *= 0.78;
-        const reason = !isMovingForward ? '역방향 미스! 반동 리셋' : '게이지 밖! 반동 리셋';
+        // 실패 시 진폭을 강제로 리셋하지 않고 현재 속도만 자연스럽게 감속
+        combo = 0;
+        omega *= 0.74;
+        if (Math.abs(omega) < 1.1) {
+          omega = omega >= 0 ? 1.1 : -1.1;
+        }
+        const reason = !isMovingForward ? '역방향 미스! 속도 감소' : '타이밍 미스! 속도 감소';
         addFloatText(bob.x, bob.y - 26, reason, '#f87171');
       }
 
@@ -527,7 +511,6 @@
 
     function triggerJumpLaunch() {
       if (phase !== 'ready_launch') return;
-      // 발사 준비 전환 직후 0.25초 동안은 오발사 방지
       if (performance.now() - readyLaunchTime < 250) return;
 
       const bob = getBobWorldPos();
@@ -624,32 +607,23 @@
       }
 
       if (phase === 'swinging' || phase === 'ready_launch') {
-        const gOverL = 9.8 * tempoScale * tempoScale;
-        const subSteps = 4;
+        const subSteps = 6;
         const h = clampedDt / subSteps;
 
         for (let s = 0; s < subSteps; s++) {
-          if (isLooping) {
-            const minLoopOmega = Math.max(5.0, Math.min(13.5, 4.8 + combo * 0.65));
-            if (omega > 0 && omega < minLoopOmega && phase === 'swinging') {
-              omega += (minLoopOmega - omega) * 0.08;
-            }
-            const alpha = -0.35 * Math.sin(theta);
-            omega = Math.max(minLoopOmega * 0.72, omega + alpha * h);
-            theta += omega * h;
-          } else {
-            const alpha = -gOverL * Math.sin(theta);
-            omega += alpha * h;
-            theta += omega * h;
+          // 순수 물리 진자 운동 방정식: 각속도(omega)의 크기에 따라 자연스럽게 왕복 또는 360° 회전
+          const alpha = -G_OVER_L * Math.sin(theta);
+          omega += alpha * h;
 
-            if (theta > maxSwingAngle) {
-              theta = maxSwingAngle;
-              omega = -Math.abs(omega) * 0.96;
-            } else if (theta < -maxSwingAngle) {
-              theta = -maxSwingAngle;
-              omega = Math.abs(omega) * 0.96;
-            }
-          }
+          // 공기 저항 감쇠를 극소화해 쌓인 속도가 자연스럽게 유지되도록 함
+          const damp = phase === 'ready_launch' ? 0.9995 : 0.9998;
+          omega *= damp;
+
+          theta += omega * h;
+
+          // 현재 역학적 에너지 E = 0.5*omega^2 + G_OVER_L*(1 - cos(theta)) 기준으로 360° 루프 여부 판별
+          const totalEnergy = 0.5 * omega * omega + G_OVER_L * (1 - Math.cos(theta));
+          isLooping = totalEnergy >= 2 * G_OVER_L;
 
           const delta = theta - lastAngleUnwrapped;
           lastAngleUnwrapped = theta;
@@ -817,13 +791,13 @@
       ctx.arc(PIVOT_X, PIVOT_Y, gaugeR, Math.PI * 0.5 - 0.85, Math.PI * 0.5 + 0.85);
       ctx.stroke();
 
-      ctx.strokeStyle = isMovingForward ? '#22c55e' : 'rgba(34, 197, 94, 0.3)';
+      ctx.strokeStyle = (phase === 'idle' || isMovingForward) ? '#22c55e' : 'rgba(34, 197, 94, 0.3)';
       ctx.lineWidth = 14;
       ctx.beginPath();
       ctx.arc(PIVOT_X, PIVOT_Y, gaugeR, Math.PI * 0.5 - goodHalf, Math.PI * 0.5 + goodHalf);
       ctx.stroke();
 
-      ctx.strokeStyle = isMovingForward ? '#facc15' : 'rgba(250, 204, 21, 0.35)';
+      ctx.strokeStyle = (phase === 'idle' || isMovingForward) ? '#facc15' : 'rgba(250, 204, 21, 0.35)';
       ctx.lineWidth = 15;
       ctx.beginPath();
       ctx.arc(PIVOT_X, PIVOT_Y, gaugeR, Math.PI * 0.5 - perfectHalf, Math.PI * 0.5 + perfectHalf);
@@ -851,8 +825,8 @@
         ctx.textAlign = 'center';
         ctx.fillStyle = phase === 'idle' ? '#e0f2fe' : (isMovingForward ? '#fef08a' : '#cbd5e1');
         const labelText = phase === 'idle'
-          ? '⏸ 정지 대기 중 · 탭해서 출발!'
-          : (isMovingForward ? `▶ 앞으로 이동 중! (${combo}/${LOOP_COMBO_REQ}콤보)` : '◀ 뒤로 스윙 중 (대기)');
+          ? '⏸ 정지 상태 · 첫 스타트 누르면 출발!'
+          : (isMovingForward ? `▶ 앞으로 스윙 중! 게이지 맞춰 가속` : '◀ 뒤로 스윙 중 (대기)');
         ctx.fillText(labelText, PIVOT_X, PIVOT_Y + gaugeR + 34);
       }
       ctx.restore();
@@ -1007,7 +981,6 @@
     }
     requestAnimationFrame(loop);
 
-    // 버튼 영역 터치가 캔버스 pointerdown으로 전파되지 않도록 차단
     document.getElementById('bottomControls').addEventListener('pointerdown', (e) => {
       e.stopPropagation();
     });
