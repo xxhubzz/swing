@@ -122,16 +122,17 @@
     .modal-backdrop.open { display: flex; }
     .modal-card {
       width: 100%; max-width: 360px; background: #fff; border-radius: 18px; padding: 18px;
-      box-shadow: 0 16px 36px rgba(0,0,0,0.28); max-height: 85vh; overflow-y: auto;
+      box-shadow: 0 16px 36px rgba(0,0,0,0.28); max-height: 88vh; overflow-y: auto;
     }
-    .modal-card.admin-card { max-width: 440px; }
-    .modal-title { font-size: 17px; font-weight: 900; color: #0f172a; margin-bottom: 6px; }
-    .modal-desc { font-size: 12px; color: #475569; margin-bottom: 12px; line-height: 1.45; }
-    .result-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
+    .modal-card.admin-card { max-width: 460px; }
+    .modal-title { font-size: 17px; font-weight: 900; color: #0f172a; margin-bottom: 4px; }
+    .modal-desc { font-size: 11px; color: #475569; margin-bottom: 10px; line-height: 1.45; }
+    .result-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+    .result-grid.three-col { grid-template-columns: repeat(3, 1fr); gap: 6px; }
     .result-cell { background: #f8fafc; border-radius: 10px; padding: 8px 10px; }
     .result-cell .k { font-size: 10px; color: #64748b; font-weight: 700; }
-    .result-cell .v { font-size: 15px; font-weight: 900; color: #0f172a; margin-top: 2px; }
-    .modal-actions { display: flex; gap: 8px; }
+    .result-cell .v { font-size: 14px; font-weight: 900; color: #0f172a; margin-top: 2px; }
+    .modal-actions { display: flex; gap: 8px; margin-top: 10px; }
     .modal-btn {
       flex: 1; border: none; border-radius: 11px; padding: 11px 12px; font-size: 13px; font-weight: 800; cursor: pointer;
     }
@@ -141,23 +142,41 @@
       width: 100%; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 10px;
       font-size: 14px; margin-bottom: 12px; outline: none;
     }
+
+    .admin-tabs {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px;
+      background: #f1f5f9; padding: 4px; border-radius: 10px; margin-bottom: 10px;
+    }
+    .admin-tab {
+      border: none; background: transparent; border-radius: 7px; padding: 7px 4px;
+      font-size: 11px; font-weight: 800; color: #475569; cursor: pointer;
+    }
+    .admin-tab.active {
+      background: #ffffff; color: #0f172a; box-shadow: 0 2px 6px rgba(0,0,0,0.08);
+    }
     .admin-section-title {
-      font-size: 12px; font-weight: 900; color: #1e293b; margin: 12px 0 6px;
+      font-size: 12px; font-weight: 900; color: #1e293b; margin: 10px 0 6px;
       display: flex; justify-content: space-between; align-items: center;
     }
     .admin-list {
-      display: flex; flex-direction: column; gap: 6px; max-height: 210px; overflow-y: auto;
+      display: flex; flex-direction: column; gap: 6px; max-height: 250px; overflow-y: auto;
       background: #f8fafc; padding: 8px; border-radius: 10px; border: 1px solid #e2e8f0;
-      margin-bottom: 10px;
+      margin-bottom: 8px;
     }
     .admin-row {
-      background: #ffffff; border-radius: 8px; padding: 7px 9px; font-size: 11px;
+      background: #ffffff; border-radius: 8px; padding: 8px 10px; font-size: 11px;
       box-shadow: 0 1px 3px rgba(0,0,0,0.06);
     }
     .admin-row-top {
-      display: flex; justify-content: space-between; font-weight: 800; color: #0f172a; margin-bottom: 2px;
+      display: flex; justify-content: space-between; font-weight: 800; color: #0f172a; margin-bottom: 3px;
     }
-    .admin-row-sub { color: #64748b; font-size: 10px; }
+    .admin-row-sub { color: #64748b; font-size: 10px; line-height: 1.4; }
+    .admin-bar-bg {
+      width: 100%; height: 5px; background: #e2e8f0; border-radius: 999px; overflow: hidden; margin-top: 5px;
+    }
+    .admin-bar-fill {
+      height: 100%; background: linear-gradient(90deg, #2563eb, #38bdf8); border-radius: 999px;
+    }
 
     .toast {
       position: fixed; bottom: 132px; left: 50%; transform: translateX(-50%); z-index: 60;
@@ -252,30 +271,32 @@
     </div>
   </div>
 
-  <!-- 관리자 전용 접속·플레이 통계 모달 -->
+  <!-- 관리자 전용 일별·월별·연별 통계 대시보드 -->
   <div class="modal-backdrop" id="adminModal">
     <div class="modal-card admin-card">
-      <div class="modal-title">📊 접속 및 플레이 통계</div>
-      <div class="modal-desc" id="adminStatusText">Firebase 전체 유저 및 플레이 로그 집계입니다.</div>
-      <div class="result-grid">
-        <div class="result-cell"><div class="k">누적 접속자 수</div><div class="v" id="admTotalUsers">0명</div></div>
-        <div class="result-cell"><div class="k">총 플레이 판수</div><div class="v" id="admTotalPlays">0판</div></div>
-        <div class="result-cell"><div class="k">오늘 접속자 수</div><div class="v" id="admTodayUsers">0명</div></div>
-        <div class="result-cell"><div class="k">전체 최고 비거리</div><div class="v" id="admTopDist">0.0m</div></div>
+      <div class="modal-title">📊 일별 · 월별 · 연별 플레이 통계</div>
+      <div class="modal-desc" id="adminStatusText">전체 누적 및 기간별 접속·플레이 데이터입니다.</div>
+
+      <div class="result-grid three-col">
+        <div class="result-cell"><div class="k">누적 유저</div><div class="v" id="admTotalUsers">0명</div></div>
+        <div class="result-cell"><div class="k">오늘 일방문자</div><div class="v" id="admTodayUsers">0명</div></div>
+        <div class="result-cell"><div class="k">총 플레이</div><div class="v" id="admTotalPlays">0판</div></div>
+        <div class="result-cell"><div class="k">오늘 플레이</div><div class="v" id="admTodayPlays">0판</div></div>
+        <div class="result-cell"><div class="k">이번 달 플레이</div><div class="v" id="admMonthPlays">0판</div></div>
+        <div class="result-cell"><div class="k">전체 최고기록</div><div class="v" id="admTopDist">0.0m</div></div>
       </div>
 
-      <div class="admin-section-title">
-        <span>플레이어별 누적 기록</span>
-        <button class="lb-mini-btn gray" id="btnAdminRefresh" style="flex:0;padding:4px 8px;">새로고침</button>
+      <div class="admin-tabs">
+        <button class="admin-tab active" data-tab="daily">일별 통계</button>
+        <button class="admin-tab" data-tab="monthly">월별 통계</button>
+        <button class="admin-tab" data-tab="yearly">연별 통계</button>
+        <button class="admin-tab" data-tab="users">유저 · 로그</button>
       </div>
-      <div class="admin-list" id="admUserList"></div>
 
-      <div class="admin-section-title">
-        <span>최근 플레이 로그 (최신순)</span>
-      </div>
-      <div class="admin-list" id="admRunList"></div>
+      <div id="admTabContent"></div>
 
       <div class="modal-actions">
+        <button class="modal-btn secondary" id="btnAdminRefresh">🔄 새로고침</button>
         <button class="modal-btn primary" id="btnAdminClose">닫기</button>
       </div>
     </div>
@@ -1089,49 +1110,121 @@
       return `${mm}/${dd} ${hh}:${mi}`;
     }
 
-    function getTodayKey() {
+    function getDateKeys() {
       const d = new Date();
-      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      const yyyy = String(d.getFullYear());
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const dd = String(d.getDate()).padStart(2, '0');
+      return {
+        dayKey: `${yyyy}-${mm}-${dd}`,
+        monthKey: `${yyyy}-${mm}`,
+        yearKey: yyyy
+      };
     }
 
-    // 접속 시 사용자 프로필/방문수 기록
+    // 접속 시 유저 문서 + 일별/월별/연별 방문 통계 누적
     function recordAnalyticsVisit() {
       if (!firebaseReady || !db) return;
-      const userRef = db.collection('swing_analytics').doc('users').collection('items').doc(playerId);
       const now = Date.now();
-      const todayKey = getTodayKey();
+      const { dayKey, monthKey, yearKey } = getDateKeys();
+      const device = getDeviceLabel();
+      const inc = firebase.firestore.FieldValue.increment(1);
+
+      // 오늘 처음 접속한 순 방문자(DAU)인지 판별
+      const lastVisitedDay = localStorage.getItem('swing_last_visit_day') || '';
+      const isUniqueDayVisit = lastVisitedDay !== dayKey;
+      if (isUniqueDayVisit) {
+        localStorage.setItem('swing_last_visit_day', dayKey);
+      }
+
+      // 신규 유저 여부 판별
+      const isNewUser = !localStorage.getItem('swing_registered_user');
+      if (isNewUser) {
+        localStorage.setItem('swing_registered_user', '1');
+      }
+
+      const userRef = db.collection('swing_analytics').doc('users').collection('items').doc(playerId);
       userRef.set({
         nick: nickname || '방문자',
-        device: getDeviceLabel(),
+        device,
         lastRoom: roomCode || '솔로',
         lastSeen: now,
-        lastDate: todayKey,
-        visits: firebase.firestore.FieldValue.increment(1)
+        lastDate: dayKey,
+        visits: inc
       }, { merge: true }).catch(() => {});
+
+      const periodUpdates = {
+        updatedAt: now,
+        visits: inc,
+        [`device_${device}`]: inc
+      };
+      if (isUniqueDayVisit) {
+        periodUpdates.uniqueVisitors = inc;
+      }
+      if (isNewUser) {
+        periodUpdates.newUsers = inc;
+      }
+
+      db.collection('swing_analytics').doc('daily').collection('items').doc(dayKey)
+        .set({ key: dayKey, ...periodUpdates }, { merge: true }).catch(() => {});
+      db.collection('swing_analytics').doc('monthly').collection('items').doc(monthKey)
+        .set({ key: monthKey, ...periodUpdates }, { merge: true }).catch(() => {});
+      db.collection('swing_analytics').doc('yearly').collection('items').doc(yearKey)
+        .set({ key: yearKey, ...periodUpdates }, { merge: true }).catch(() => {});
     }
 
-    // 매 판 종료 시 플레이 판수, 최고 기록, 최근 로그 기록
+    // 매 판 종료 시 유저 통계 + 일별/월별/연별 플레이·거리·콤보 통계 누적
     function recordAnalyticsPlay(dist) {
       if (!firebaseReady || !db) return;
       const now = Date.now();
-      const todayKey = getTodayKey();
+      const { dayKey, monthKey, yearKey } = getDateKeys();
       const displayNick = nickname || '방문자';
-      const userRef = db.collection('swing_analytics').doc('users').collection('items').doc(playerId);
+      const device = getDeviceLabel();
+      const isRoomPlay = Boolean(roomCode);
+      const incPlay = firebase.firestore.FieldValue.increment(1);
+      const incDist = firebase.firestore.FieldValue.increment(Number(dist.toFixed(1)));
 
+      const userRef = db.collection('swing_analytics').doc('users').collection('items').doc(playerId);
       userRef.get().then((snap) => {
         const prevBest = (snap.exists && Number(snap.data().best)) || 0;
         const nextBest = Math.max(prevBest, dist);
         return userRef.set({
           nick: displayNick,
-          device: getDeviceLabel(),
+          device,
           lastRoom: roomCode || '솔로',
           best: nextBest,
           lastDist: dist,
           lastSeen: now,
-          lastDate: todayKey,
-          plays: firebase.firestore.FieldValue.increment(1)
+          lastDate: dayKey,
+          plays: incPlay,
+          totalDist: incDist
         }, { merge: true });
       }).catch(() => {});
+
+      // 일별 / 월별 / 연별 문서 최고기록 및 누적 집계 갱신
+      const updatePeriodPlay = (colName, key) => {
+        const ref = db.collection('swing_analytics').doc(colName).collection('items').doc(key);
+        ref.get().then((snap) => {
+          const data = snap.exists ? snap.data() : {};
+          const nextBest = Math.max(Number(data.best || 0), dist);
+          const nextMaxCombo = Math.max(Number(data.maxCombo || 0), maxCombo);
+          const payload = {
+            key,
+            updatedAt: now,
+            plays: incPlay,
+            totalDist: incDist,
+            best: nextBest,
+            maxCombo: nextMaxCombo
+          };
+          if (isRoomPlay) payload.roomPlays = incPlay;
+          else payload.soloPlays = incPlay;
+          return ref.set(payload, { merge: true });
+        }).catch(() => {});
+      };
+
+      updatePeriodPlay('daily', dayKey);
+      updatePeriodPlay('monthly', monthKey);
+      updatePeriodPlay('yearly', yearKey);
 
       db.collection('swing_analytics').doc('runs').collection('items').add({
         playerId,
@@ -1141,43 +1234,83 @@
         angle: runStats.launchAngleDeg,
         speed: Number(runStats.launchSpeedMps.toFixed(1)),
         room: roomCode || '솔로',
-        device: getDeviceLabel(),
+        device,
         playedAt: now
       }).catch(() => {});
     }
 
-    async function loadAdminDashboard() {
-      if (!firebaseReady || !db) {
-        document.getElementById('adminStatusText').textContent = 'Firebase가 연결되지 않았습니다.';
+    let adminCache = { daily: [], monthly: [], yearly: [], users: [], runs: [] };
+    let currentAdminTab = 'daily';
+
+    function renderAdminTab() {
+      const container = document.getElementById('admTabContent');
+      container.innerHTML = '';
+
+      if (currentAdminTab === 'daily' || currentAdminTab === 'monthly' || currentAdminTab === 'yearly') {
+        const list = adminCache[currentAdminTab] || [];
+        const labelMap = { daily: '일별 기록 (최근 30일)', monthly: '월별 기록', yearly: '연별 기록' };
+        const title = document.createElement('div');
+        title.className = 'admin-section-title';
+        title.innerHTML = `<span>${labelMap[currentAdminTab]}</span><span>총 ${list.length}개 구간</span>`;
+        container.appendChild(title);
+
+        const wrap = document.createElement('div');
+        wrap.className = 'admin-list';
+        if (!list.length) {
+          wrap.innerHTML = '<div class="admin-row">아직 집계된 기간 데이터가 없습니다.</div>';
+          container.appendChild(wrap);
+          return;
+        }
+
+        const maxPlays = Math.max(1, ...list.map((x) => Number(x.plays || 0)));
+        list.forEach((item) => {
+          const plays = Number(item.plays || 0);
+          const visits = Number(item.visits || 0);
+          const dau = Number(item.uniqueVisitors || 0);
+          const newUsers = Number(item.newUsers || 0);
+          const totalDist = Number(item.totalDist || 0);
+          const avgDist = plays > 0 ? (totalDist / plays).toFixed(1) : '0.0';
+          const best = Number(item.best || 0).toFixed(1);
+          const roomPlays = Number(item.roomPlays || 0);
+          const soloPlays = Number(item.soloPlays || 0);
+          const ios = Number(item.device_iOS || 0);
+          const and = Number(item.device_Android || 0);
+          const pc = Number(item.device_PC || 0);
+          const barPct = Math.round((plays / maxPlays) * 100);
+
+          const row = document.createElement('div');
+          row.className = 'admin-row';
+          row.innerHTML = `
+            <div class="admin-row-top">
+              <span>📅 ${item.key}</span>
+              <span>플레이 ${plays}판 · 최고 ${best}m</span>
+            </div>
+            <div class="admin-row-sub">
+              일방문자(DAU) ${dau}명 (신규 ${newUsers}명) · 총접속 ${visits}회 · 평균 ${avgDist}m · 최대 ${item.maxCombo || 0}콤보<br/>
+              방대결 ${roomPlays}판 / 솔로 ${soloPlays}판 · 기기(iOS ${ios} / 안드로이드 ${and} / PC ${pc})
+            </div>
+            <div class="admin-bar-bg"><div class="admin-bar-fill" style="width:${barPct}%"></div></div>
+          `;
+          wrap.appendChild(row);
+        });
+        container.appendChild(wrap);
         return;
       }
-      document.getElementById('adminStatusText').textContent = '통계 데이터를 불러오는 중...';
-      try {
-        const todayKey = getTodayKey();
-        const usersSnap = await db.collection('swing_analytics').doc('users').collection('items').get();
-        const users = [];
-        let totalPlays = 0;
-        let todayUsers = 0;
-        let topDist = 0;
 
-        usersSnap.forEach((doc) => {
-          const d = { id: doc.id, ...doc.data() };
-          users.push(d);
-          totalPlays += Number(d.plays || 0);
-          if (d.lastDate === todayKey) todayUsers += 1;
-          if (Number(d.best || 0) > topDist) topDist = Number(d.best || 0);
-        });
+      // 유저 · 로그 탭
+      const uTitle = document.createElement('div');
+      uTitle.className = 'admin-section-title';
+      uTitle.innerHTML = `<span>플레이어별 누적 기록 (${adminCache.users.length}명)</span>`;
+      container.appendChild(uTitle);
 
-        users.sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0));
-
-        document.getElementById('admTotalUsers').textContent = `${users.length}명`;
-        document.getElementById('admTotalPlays').textContent = `${totalPlays}판`;
-        document.getElementById('admTodayUsers').textContent = `${todayUsers}명`;
-        document.getElementById('admTopDist').textContent = `${topDist.toFixed(1)}m`;
-
-        const userListEl = document.getElementById('admUserList');
-        userListEl.innerHTML = users.length ? '' : '<div class="admin-row">기록된 접속자가 없습니다.</div>';
-        users.forEach((u) => {
+      const uWrap = document.createElement('div');
+      uWrap.className = 'admin-list';
+      uWrap.style.maxHeight = '135px';
+      if (!adminCache.users.length) {
+        uWrap.innerHTML = '<div class="admin-row">기록된 접속자가 없습니다.</div>';
+      } else {
+        adminCache.users.forEach((u) => {
+          const avg = u.plays > 0 ? (Number(u.totalDist || 0) / u.plays).toFixed(1) : '0.0';
           const row = document.createElement('div');
           row.className = 'admin-row';
           row.innerHTML = `
@@ -1185,17 +1318,25 @@
               <span>${u.nick || '방문자'} (${u.device || '-'})</span>
               <span>최고 ${Number(u.best || 0).toFixed(1)}m · ${u.plays || 0}판</span>
             </div>
-            <div class="admin-row-sub">접속 ${u.visits || 1}회 · 방: ${u.lastRoom || '솔로'} · 최근: ${formatTimeKorea(u.lastSeen)}</div>
+            <div class="admin-row-sub">평균 ${avg}m · 접속 ${u.visits || 1}회 · 방: ${u.lastRoom || '솔로'} · 최근: ${formatTimeKorea(u.lastSeen)}</div>
           `;
-          userListEl.appendChild(row);
+          uWrap.appendChild(row);
         });
+      }
+      container.appendChild(uWrap);
 
-        const runsSnap = await db.collection('swing_analytics').doc('runs').collection('items')
-          .orderBy('playedAt', 'desc').limit(30).get();
-        const runListEl = document.getElementById('admRunList');
-        runListEl.innerHTML = runsSnap.empty ? '<div class="admin-row">플레이 로그가 없습니다.</div>' : '';
-        runsSnap.forEach((doc) => {
-          const r = doc.data();
+      const rTitle = document.createElement('div');
+      rTitle.className = 'admin-section-title';
+      rTitle.innerHTML = `<span>최근 플레이 로그 (최신 30판)</span>`;
+      container.appendChild(rTitle);
+
+      const rWrap = document.createElement('div');
+      rWrap.className = 'admin-list';
+      rWrap.style.maxHeight = '135px';
+      if (!adminCache.runs.length) {
+        rWrap.innerHTML = '<div class="admin-row">플레이 로그가 없습니다.</div>';
+      } else {
+        adminCache.runs.forEach((r) => {
           const row = document.createElement('div');
           row.className = 'admin-row';
           row.innerHTML = `
@@ -1205,10 +1346,63 @@
             </div>
             <div class="admin-row-sub">${r.combo || 0}콤보 · ${r.angle || 0}° · ${r.speed || 0}m/s · 방: ${r.room || '솔로'} (${r.device || '-'})</div>
           `;
-          runListEl.appendChild(row);
+          rWrap.appendChild(row);
         });
+      }
+      container.appendChild(rWrap);
+    }
 
-        document.getElementById('adminStatusText').textContent = `마지막 조회: ${formatTimeKorea(Date.now())}`;
+    async function loadAdminDashboard() {
+      if (!firebaseReady || !db) {
+        document.getElementById('adminStatusText').textContent = 'Firebase가 연결되지 않았습니다.';
+        return;
+      }
+      document.getElementById('adminStatusText').textContent = '일별·월별·연별 통계를 불러오는 중...';
+      try {
+        const { dayKey, monthKey } = getDateKeys();
+
+        const [usersSnap, dailySnap, monthlySnap, yearlySnap, runsSnap] = await Promise.all([
+          db.collection('swing_analytics').doc('users').collection('items').get(),
+          db.collection('swing_analytics').doc('daily').collection('items').orderBy('key', 'desc').limit(30).get(),
+          db.collection('swing_analytics').doc('monthly').collection('items').orderBy('key', 'desc').limit(24).get(),
+          db.collection('swing_analytics').doc('yearly').collection('items').orderBy('key', 'desc').limit(10).get(),
+          db.collection('swing_analytics').doc('runs').collection('items').orderBy('playedAt', 'desc').limit(30).get()
+        ]);
+
+        const users = [];
+        let totalPlays = 0;
+        let topDist = 0;
+        usersSnap.forEach((doc) => {
+          const d = { id: doc.id, ...doc.data() };
+          users.push(d);
+          totalPlays += Number(d.plays || 0);
+          if (Number(d.best || 0) > topDist) topDist = Number(d.best || 0);
+        });
+        users.sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0));
+
+        const daily = [];
+        dailySnap.forEach((doc) => daily.push(doc.data()));
+        const monthly = [];
+        monthlySnap.forEach((doc) => monthly.push(doc.data()));
+        const yearly = [];
+        yearlySnap.forEach((doc) => yearly.push(doc.data()));
+        const runs = [];
+        runsSnap.forEach((doc) => runs.push(doc.data()));
+
+        const todayDoc = daily.find((d) => d.key === dayKey) || {};
+        const monthDoc = monthly.find((m) => m.key === monthKey) || {};
+
+        adminCache = { daily, monthly, yearly, users, runs };
+
+        document.getElementById('admTotalUsers').textContent = `${users.length}명`;
+        document.getElementById('admTodayUsers').textContent = `${Number(todayDoc.uniqueVisitors || 0)}명`;
+        document.getElementById('admTotalPlays').textContent = `${totalPlays}판`;
+        document.getElementById('admTodayPlays').textContent = `${Number(todayDoc.plays || 0)}판`;
+        document.getElementById('admMonthPlays').textContent = `${Number(monthDoc.plays || 0)}판`;
+        document.getElementById('admTopDist').textContent = `${topDist.toFixed(1)}m`;
+
+        renderAdminTab();
+        document.getElementById('adminStatusText').textContent = `기준일: ${dayKey} · 마지막 조회 ${formatTimeKorea(Date.now())}`;
       } catch (err) {
         document.getElementById('adminStatusText').textContent = '통계 조회 실패: Firebase 규칙(swing_analytics)을 확인하세요.';
       }
@@ -1295,6 +1489,15 @@
       document.getElementById('nickModalDesc').textContent = `방 [${code}]에서 사용할 닉네임을 입력하세요.`;
       document.getElementById('nickModal').classList.add('open');
     }
+
+    document.querySelectorAll('.admin-tab').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.admin-tab').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        currentAdminTab = btn.dataset.tab;
+        renderAdminTab();
+      });
+    });
 
     document.getElementById('btnAdminOpen').addEventListener('click', () => {
       document.getElementById('adminModal').classList.add('open');
