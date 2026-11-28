@@ -39,7 +39,7 @@
     .btn-reset { background: #ffffff; color: #1e293b; border: 1px solid #cbd5e1; }
     .btn-rank { background: linear-gradient(135deg, #f59e0b, #ea580c); color: #fff; }
     .leaderboard-panel {
-      width: min(286px, calc(100vw - 16px)); max-height: 56vh; overflow-y: auto;
+      width: min(264px, calc(100vw - 16px)); max-height: 54vh; overflow-y: auto;
       background: rgba(255,255,255,0.97); backdrop-filter: blur(12px);
       border-radius: 14px; padding: 12px; box-shadow: 0 10px 28px rgba(0,0,0,0.24);
       border: 1px solid rgba(15,23,42,0.08);
@@ -67,18 +67,12 @@
       cursor: pointer; background: #2563eb; color: #ffffff; white-space: nowrap;
     }
     .lb-mini-btn.gray { background: #e2e8f0; color: #1e293b; }
-    .lb-list { display: flex; flex-direction: column; gap: 6px; }
+    .lb-list { display: flex; flex-direction: column; gap: 5px; }
     .lb-item {
-      display: flex; flex-direction: column; gap: 2px;
+      display: flex; justify-content: space-between; align-items: center;
       background: #f8fafc; padding: 7px 9px; border-radius: 9px; font-size: 12px; color: #0f172a;
     }
-    .lb-item.me { background: #dbeafe; }
-    .lb-item-top {
-      display: flex; justify-content: space-between; align-items: center; font-weight: 800;
-    }
-    .lb-item-meta {
-      font-size: 10px; color: #475569; font-weight: 600;
-    }
+    .lb-item.me { background: #dbeafe; font-weight: 800; }
 
     .bottom-controls {
       position: fixed; bottom: max(14px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); z-index: 20;
@@ -159,8 +153,8 @@
         <div class="stat-val" id="hudCombo">0x</div>
       </div>
       <div class="stat-box">
-        <div class="stat-label">바람</div>
-        <div class="stat-val" id="hudWind">0.0m/s</div>
+        <div class="stat-label">속도</div>
+        <div class="stat-val" id="hudSpeed">0.0m/s</div>
       </div>
     </div>
 
@@ -199,7 +193,7 @@
   <div class="modal-backdrop" id="resultModal">
     <div class="modal-card">
       <div class="modal-title" id="resTitle">점프 기록 측정 완료!</div>
-      <div class="modal-desc" id="resSub">발사 속도와 각도, 바람, 착지 구름이 합산된 기록입니다.</div>
+      <div class="modal-desc" id="resSub">발사 속도와 각도, 착지 구름이 합산된 기록입니다.</div>
       <div class="result-grid">
         <div class="result-cell"><div class="k">최종 비거리</div><div class="v" id="resDist">0.0m</div></div>
         <div class="result-cell"><div class="k">발사 속도</div><div class="v" id="resSpeed">0.0m/s</div></div>
@@ -251,7 +245,6 @@
     const ctx = canvas.getContext('2d');
     const PIXELS_PER_METER = 20;
     const GRAVITY = 980;
-    const MAX_VALID_DIST = 1200;
 
     let viewW = window.innerWidth;
     let viewH = window.innerHeight;
@@ -288,9 +281,6 @@
     let maxCombo = 0;
     let loopCount = 0;
     let lastAngleUnwrapped = theta;
-    let windMps = 0;
-    let pumpTimestamps = [];
-    let launchTimestamp = 0;
 
     let jumper = null;
     let trail = [];
@@ -311,7 +301,7 @@
       el.textContent = msg;
       el.classList.add('show');
       clearTimeout(showToast._t);
-      showToast._t = setTimeout(() => el.classList.remove('show'), 2400);
+      showToast._t = setTimeout(() => el.classList.remove('show'), 2200);
     }
 
     function addFloatText(x, y, text, color) {
@@ -379,12 +369,14 @@
     function updateHud() {
       document.getElementById('hudBest').textContent = bestDistMeters.toFixed(1) + 'm';
       document.getElementById('hudCombo').textContent = combo + 'x';
-      const windSign = windMps > 0 ? '+' : '';
-      document.getElementById('hudWind').textContent = `${windSign}${windMps.toFixed(1)}m/s`;
       if (phase === 'swinging' || phase === 'ready_launch') {
+        const tang = getTangentVelocity();
         document.getElementById('hudDist').textContent = '0.0m';
+        document.getElementById('hudSpeed').textContent = (Math.abs(tang.speedPx) / PIXELS_PER_METER).toFixed(1) + 'm/s';
       } else if (jumper) {
         document.getElementById('hudDist').textContent = runStats.distMeters.toFixed(1) + 'm';
+        const spd = Math.hypot(jumper.vx, jumper.vy) / PIXELS_PER_METER;
+        document.getElementById('hudSpeed').textContent = spd.toFixed(1) + 'm/s';
       }
     }
 
@@ -399,9 +391,6 @@
       maxCombo = 0;
       loopCount = 0;
       lastAngleUnwrapped = theta;
-      windMps = Number(((Math.random() * 2.7) - 1.2).toFixed(1));
-      pumpTimestamps = [];
-      launchTimestamp = 0;
       jumper = null;
       trail = [];
       floatTexts = [];
@@ -417,13 +406,8 @@
       updateHud();
     }
 
-    function handlePump(e) {
+    function handlePump() {
       if (phase !== 'swinging' || pumpsLeft <= 0) return;
-      const now = performance.now();
-      if (pumpTimestamps.length > 0 && now - pumpTimestamps[pumpTimestamps.length - 1] < 80) {
-        return;
-      }
-      pumpTimestamps.push(now);
       pumpsLeft -= 1;
 
       const normTheta = normalizeAngle(theta);
@@ -470,7 +454,6 @@
 
     function triggerJumpLaunch() {
       if (phase !== 'ready_launch' && phase !== 'swinging') return;
-      launchTimestamp = performance.now();
       const bob = getBobWorldPos();
       const tang = getTangentVelocity();
 
@@ -501,25 +484,6 @@
       updateControlsUI();
     }
 
-    // 무결성 검증: 비정상 수치, 비현실적 속도-거리 비율, 입력 로그 검증
-    function verifyRunIntegrity(dist) {
-      if (!Number.isFinite(dist) || dist <= 0 || dist > MAX_VALID_DIST) {
-        return { ok: false, reason: '비정상 기록 범위가 감지되어 랭킹 등록이 보류되었습니다.' };
-      }
-      if (maxCombo > MAX_PUMPS || pumpTimestamps.length > MAX_PUMPS) {
-        return { ok: false, reason: '비정상 입력 횟수가 감지되었습니다.' };
-      }
-      if (dist > 80 && pumpTimestamps.length === 0) {
-        return { ok: false, reason: '유효한 펌핑 입력 로그가 없어 랭킹에 등록되지 않았습니다.' };
-      }
-      const v = Math.max(10, runStats.launchSpeedMps);
-      const theoreticalAirRange = (v * v) / 9.8 + 160;
-      if (dist > theoreticalAirRange * 1.45) {
-        return { ok: false, reason: '물리 한계를 초과한 기록으로 판정되었습니다.' };
-      }
-      return { ok: true };
-    }
-
     function finishRun() {
       if (phase !== 'flying') return;
       phase = 'finished';
@@ -529,20 +493,13 @@
         jumper.spin = 0;
       }
       const finalDist = Number(runStats.distMeters.toFixed(1));
-      const check = verifyRunIntegrity(finalDist);
-
-      if (check.ok) {
-        if (finalDist > bestDistMeters) {
-          bestDistMeters = finalDist;
-          localStorage.setItem('swing_jump_best', String(bestDistMeters));
-        }
-        submitScoreToRoom(finalDist);
-      } else {
-        showToast(check.reason);
+      if (finalDist > bestDistMeters) {
+        bestDistMeters = finalDist;
+        localStorage.setItem('swing_jump_best', String(bestDistMeters));
       }
-
       updateControlsUI();
       updateHud();
+      submitScoreToRoom(finalDist);
 
       document.getElementById('resDist').textContent = finalDist.toFixed(1) + 'm';
       document.getElementById('resSpeed').textContent = runStats.launchSpeedMps.toFixed(1) + 'm/s';
@@ -617,7 +574,6 @@
           }
 
           jumper.vy += GRAVITY * h;
-          jumper.vx += windMps * PIXELS_PER_METER * 0.45 * h;
           jumper.vx *= (1 - 0.04 * h);
           jumper.x += jumper.vx * h;
           jumper.y += jumper.vy * h;
@@ -937,9 +893,9 @@
     }
     requestAnimationFrame(loop);
 
-    document.getElementById('btnAction').addEventListener('click', (e) => {
+    document.getElementById('btnAction').addEventListener('click', () => {
       if (phase === 'swinging') {
-        handlePump(e);
+        handlePump();
       } else if (phase === 'ready_launch') {
         triggerJumpLaunch();
       }
@@ -952,9 +908,9 @@
       }
     });
 
-    canvas.addEventListener('pointerdown', (e) => {
+    canvas.addEventListener('pointerdown', () => {
       if (phase === 'swinging') {
-        handlePump(e);
+        handlePump();
       } else if (phase === 'ready_launch') {
         triggerJumpLaunch();
       }
@@ -985,16 +941,7 @@
       entries.forEach((item, idx) => {
         const div = document.createElement('div');
         div.className = 'lb-item' + (item.id === playerId ? ' me' : '');
-        const meta = item.bestSpeed
-          ? `${item.bestCombo || 0}콤보 · 발사각 ${item.bestAngle || 0}° · ${Number(item.bestSpeed).toFixed(1)}m/s`
-          : '기록 달성';
-        div.innerHTML = `
-          <div class="lb-item-top">
-            <span>${idx + 1}. ${item.nick}</span>
-            <span>${Number(item.best || 0).toFixed(1)}m</span>
-          </div>
-          <div class="lb-item-meta">${meta}</div>
-        `;
+        div.innerHTML = `<span>${idx + 1}. ${item.nick}</span><span>${Number(item.best || 0).toFixed(1)}m</span>`;
         list.appendChild(div);
       });
     }
@@ -1018,25 +965,17 @@
     }
 
     function submitScoreToRoom(dist) {
-      if (!roomCode || dist <= 0 || dist > MAX_VALID_DIST) return;
+      if (!roomCode) return;
       const nick = nickname || '익명플레이어';
       const prev = (localScores[playerId] && localScores[playerId].best) || 0;
-      if (dist <= prev) return;
-
-      const payload = {
-        nick,
-        best: dist,
-        bestCombo: maxCombo,
-        bestAngle: runStats.launchAngleDeg,
-        bestSpeed: Number(runStats.launchSpeedMps.toFixed(1)),
-        pumpsUsed: pumpTimestamps.length,
-        updatedAt: Date.now()
-      };
-      localScores[playerId] = payload;
-
+      const nextBest = Math.max(prev, dist);
+      localScores[playerId] = { nick, best: nextBest };
       if (firebaseReady && db) {
-        db.collection('swing_rooms').doc(roomCode).collection('players').doc(playerId)
-          .set(payload, { merge: true }).catch(() => {});
+        db.collection('swing_rooms').doc(roomCode).collection('players').doc(playerId).set({
+          nick,
+          best: nextBest,
+          updatedAt: Date.now()
+        }, { merge: true }).catch(() => {});
       } else {
         subscribeRoom();
       }
@@ -1078,6 +1017,7 @@
       localStorage.setItem('swing_jump_nick', nickname);
       document.getElementById('nickModal').classList.remove('open');
       document.getElementById('lbPanel').classList.add('open');
+      submitScoreToRoom(bestDistMeters);
       subscribeRoom();
       showToast(`${nickname}님으로 방 ${roomCode}에 입장했습니다.`);
     });
